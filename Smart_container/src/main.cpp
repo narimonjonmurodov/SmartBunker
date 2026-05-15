@@ -4,6 +4,8 @@
 #include <TinyGPS++.h>
 #include <ArduinoJson.h>
 #include <time.h>
+#include <Adafruit_MPU6050.h>
+#include <math.h>
 
 // Define the pins for the GPS module
 #define RXD2 16
@@ -12,6 +14,8 @@
 TinyGPSPlus gps;
 // Use HardwareSerial port 2
 HardwareSerial neogps(2);
+//mpu
+Adafruit_MPU6050 mpu;
 
 //define time
 struct tm timeinfo;
@@ -20,6 +24,8 @@ char timeBuffer[25];
 // GLOBAL variables
 unsigned long lastLocationPublish = 0;
 unsigned long lastTempPublish = 0;
+unsigned long lastTimeSV = 0;
+const int vibrationInterval = 100;
 
 // WiFi credentials
 const char* ssid = "N7_5G_7M";
@@ -75,6 +81,12 @@ void setup() {
 
     // Start the GPS Serial at 9600 baud (default for NEO-6M)
   neogps.begin(9600, SERIAL_8N1, RXD2, TXD2);
+
+  //mpu6050
+  Wire.begin(21, 22);
+  mpu.begin();
+  mpu.setAccelerometerRange(MPU6050_RANGE_16_G); // Max range for impact
+  mpu.setFilterBandwidth(MPU6050_BAND_260_HZ);   // High bandwidth to catch fast vibrations
 }
 
 
@@ -142,6 +154,63 @@ void loop() {
     Serial.println("Readable Format:");
     serializeJsonPretty(doc, Serial); // Automatically formats and prints to Serial
     Serial.println("\n----------------------------------");
+  }
+
+  //vibration handling
+  if (millis() - lastTimeSV >= vibrationInterval) {
+    lastTimeSV = millis();
+
+    sensors_event_t a, g, temp;
+    float total_vibration = 0;
+    float peak_g = 0;
+    int samples = 50;
+
+    for(int i=0; i<samples; i++) {
+      mpu.getEvent(&a, &g, &temp);
+
+      float accel_mag = sqrt(
+        a.acceleration.x * a.acceleration.x +
+        a.acceleration.y * a.acceleration.y +
+        a.acceleration.z * a.acceleration.z
+      );
+
+      float vibration = abs(accel_mag - 9.81);
+
+      total_vibration += vibration;
+      if (vibration > peak_g) peak_g = vibration;
+    }
+
+    float avg_vibration = total_vibration / samples;
+
+    if (peak_g / 9.81 > 1.0) {
+      JsonDocument doc;
+      if (getLocalTime(&timeinfo)) {
+        strftime(timeBuffer, sizeof(timeBuffer), "%d/%m/%Y %H:%M:%S", &timeinfo);
+        doc["timestamp"] = timeBuffer;
+      } else { 
+        doc["timestamp"] = nullptr;
+      }
+
+      if (gps.location.isValid()) {
+        doc["lat"]       = gps.location.lat(); // e.g., 41.3111
+        doc["lng"]       = gps.location.lng(); // e.g., 69.2406
+        doc["speed"]     = gps.speed.kmph();   // e.g., 65.2
+      } else {
+        doc["lat"]       = nullptr;
+        doc["lng"]       = nullptr;
+        doc["speed"]     = nullptr;
+      }
+
+      doc["vib_avg"]        = avg_vibration / 9.81;
+      doc["vib_peak"]       = peak_g / 9.81;
+      doc["unit"]           = "g";
+      serializeJson(doc, buffer);
+      mqtt_client.publish(pub_topic_vibration, buffer);
+
+      Serial.println("Readable Format:");
+      serializeJsonPretty(doc, Serial); // Automatically formats and prints to Serial
+      Serial.println("\n----------------------------------");
+      }
   }
 }
 
