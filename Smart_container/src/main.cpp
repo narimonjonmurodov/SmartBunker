@@ -6,6 +6,16 @@
 #include <time.h>
 #include <Adafruit_MPU6050.h>
 #include <math.h>
+#include <Adafruit_Sensor.h>
+#include <DHT.h>
+#include <DHT_U.h>
+
+//define Pins for temp sensor
+#define DATA_PIN 14
+#define SENSOR_TYPE DHT22
+unsigned long lastReadTime = 0;
+DHT_Unified dht(DATA_PIN, SENSOR_TYPE);
+
 
 // Define the pins for the GPS module
 #define RXD2 16
@@ -26,6 +36,10 @@ unsigned long lastLocationPublish = 0;
 unsigned long lastTempPublish = 0;
 unsigned long lastTimeSV = 0;
 const int vibrationInterval = 100;
+
+//temperature
+float temperature = 0;
+float humidity = 0;
 
 // WiFi credentials
 const char* ssid = "N7_5G_7M";
@@ -87,6 +101,9 @@ void setup() {
   mpu.begin();
   mpu.setAccelerometerRange(MPU6050_RANGE_16_G); // Max range for impact
   mpu.setFilterBandwidth(MPU6050_BAND_260_HZ);   // High bandwidth to catch fast vibrations
+
+  //temperature
+  dht.begin();
 }
 
 
@@ -211,6 +228,52 @@ void loop() {
       serializeJsonPretty(doc, Serial); // Automatically formats and prints to Serial
       Serial.println("\n----------------------------------");
       }
+  }
+
+  //temperature read every 10 seconds
+  if (millis() - lastReadTime >= 10000) {
+    lastReadTime = millis();
+
+
+    sensors_event_t temp_event;
+    sensors_event_t humidity_event;
+
+    // Read temperature
+    dht.temperature().getEvent(&temp_event);
+
+    if (!isnan(temp_event.temperature)) {
+      temperature = temp_event.temperature;   // STORE
+    }
+
+    // Read humidity
+    dht.humidity().getEvent(&humidity_event);
+
+    if (!isnan(humidity_event.relative_humidity)) {
+      humidity = humidity_event.relative_humidity;  // STORE
+    }
+  }
+
+  //temperature sending
+  if (millis() - lastTempPublish >= tempInterval) {
+    lastTempPublish = millis();
+
+    JsonDocument doc;
+    if (getLocalTime(&timeinfo)) {
+      strftime(timeBuffer, sizeof(timeBuffer), "%d/%m/%Y %H:%M:%S", &timeinfo);
+      doc["timestamp"] = timeBuffer;
+    } else { 
+      doc["timestamp"] = nullptr;
+    }
+
+    doc["temp"] = temperature;  
+    doc["hum"]  = humidity;
+    serializeJson(doc, buffer);
+    mqtt_client.publish(pub_topic_temperature, buffer);
+
+    Serial.println("Readable Format:");
+    serializeJsonPretty(doc, Serial); // Automatically formats and prints to Serial
+    Serial.println("\n----------------------------------");
+      
   }
 }
 
