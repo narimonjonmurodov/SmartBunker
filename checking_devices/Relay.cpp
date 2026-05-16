@@ -1,6 +1,6 @@
 #include <Arduino.h>
 
-// Define the single pin you are using
+// Define the relay pin
 const int relay = 23;
 
 void setup() {
