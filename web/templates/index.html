@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>IoT Logs</title>
+    <style>
+        body { font-family: monospace; background: #111; color: #0f0; }
+        #logs { height: 400px; overflow-y: scroll; border: 1px solid #0f0; padding: 10px; }
+    </style>
+</head>
+<body>
+
+<h3>Send JSON</h3>
+
+<textarea id="jsonInput" rows="5" cols="50">
+{"maxTemp":30,"minTemp":25,"turnOn":true}
+</textarea><br>
+
+<button onclick="send()">Send</button>
+
+<h3>Logs</h3>
+<div id="logs"></div>
+
+<script>
+let lastCount = 0;
+
+function send() {
+    let text = document.getElementById("jsonInput").value;
+
+    try {
+        let json = JSON.parse(text);
+
+        fetch("/send", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(json)
+        });
+
+    } catch (e) {
+        alert("Invalid JSON");
+    }
+}
+
+function loadLogs() {
+    fetch("/logs")
+    .then(res => res.json())
+    .then(data => {
+        let div = document.getElementById("logs");
+
+        // ONLY ADD NEW LOGS
+        for (let i = lastCount; i < data.length; i++) {
+            let item = data[i];
+            div.innerHTML += `[${item.topic}] ` + JSON.stringify(item.data) + "<br>";
+        }
+
+        lastCount = data.length;
+
+        div.scrollTop = div.scrollHeight;
+    });
+}
+
+setInterval(loadLogs, 500); // faster refresh
+</script>
+
+</body>
+</html>
