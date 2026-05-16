@@ -10,6 +10,13 @@
 #include <DHT.h>
 #include <DHT_U.h>
 
+// Define the relay pin
+#define RELAY_PIN 23
+float maxTemp = 30.0;
+float minTemp = 25.0;
+bool relayState = false; // false = OFF, true = ON
+bool turnOn = false; // is user sets temperature it will work
+
 //define Pins for temp sensor
 #define DATA_PIN 14
 #define SENSOR_TYPE DHT22
@@ -104,6 +111,10 @@ void setup() {
 
   //temperature
   dht.begin();
+
+  //relay begin
+  pinMode(RELAY_PIN, OUTPUT);
+  digitalWrite(RELAY_PIN, HIGH);
 }
 
 
@@ -275,6 +286,21 @@ void loop() {
     Serial.println("\n----------------------------------");
       
   }
+
+  //relay logic
+  if (turnOn){
+    // Hysteresis logic
+    if (temperature >= maxTemp && !relayState) {
+      relayState = true;
+      digitalWrite(RELAY_PIN, LOW);
+      Serial.println("Relay ON");
+    }
+    else if (temperature <= minTemp && relayState) {
+      relayState = false;
+      digitalWrite(RELAY_PIN, HIGH);
+      Serial.println("Relay OFF");
+    }
+  }
 }
 
 /*************************
@@ -300,16 +326,23 @@ void connectWiFi() {
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
   Serial.print("Message received on topic: ");
   Serial.println(topic);
+
+  JsonDocument doc;
+  deserializeJson(doc, payload, length);
   
-  // Convert payload to String
-  String message = "";
-  for (unsigned int i = 0; i < length; i++) {
-    message += (char)payload[i];
+  maxTemp = doc["maxTemp"];
+  minTemp = doc["minTemp"];
+  turnOn = doc["turnOn"];
+
+  if (!turnOn && relayState) {
+    relayState = false;
+    digitalWrite(RELAY_PIN, HIGH);
+    Serial.println("Relay OFF");
   }
-  
-  Serial.print("Message content: ");
-  Serial.println(message);
-  Serial.println("---");
+
+  Serial.println("Readable Format:");
+  serializeJsonPretty(doc, Serial); // Automatically formats and prints to Serial
+  Serial.println("\n----------------------------------");
 }
 
 // Function to connect/reconnect to MQTT broker
