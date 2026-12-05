@@ -6,11 +6,11 @@
 // GLOBAL DECLARATIONS
 
 // WiFi credentials
-const char* ssid = "N7_5G_7M";
-const char* password = "narimon15";
+const char* ssid = "ssid";
+const char* password = "passwd";
 
 // MQTT Broker settings
-const char* mqtt_broker = "45.126.125.11";  // Free public MQTT broker
+const char* mqtt_broker = "45.126.125.11"; 
 const int mqtt_port = 1883;
 
 const char* mqtt_topic_pub = "ttpu/iot/narimonjon/out";   // Topic to publish

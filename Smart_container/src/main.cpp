@@ -49,8 +49,8 @@ float temperature = 0;
 float humidity = 0;
 
 // WiFi credentials
-const char* ssid = "N7_5G_7M";
-const char* password = "narimon15";
+const char* ssid = "ssid";
+const char* password = "passwd";
 
 // MQTT Broker settings
 const char* mqtt_broker = "45.126.125.11";  // Free public MQTT broker
